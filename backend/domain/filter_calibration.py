@@ -26,7 +26,16 @@ def model(conn,code,meter):
             **assess(references(conn,record["paper_class"]),reading)}
 
 
+def room_advisory_lock(conn, room_code):
+    """Serialize withdrawal / signing / relight for one darkroom lamp."""
+    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s)::bigint)", (f"lamp-room:{room_code}",))
+
+
 def sign(conn,code,form,actor):
+    room_row=conn.execute("SELECT room FROM filter_trials WHERE code=%s",(code,)).fetchone()
+    if room_row is None:
+        raise DomainError(404,"Darkroom relighting trial not found")
+    room_advisory_lock(conn,room_row["room"])
     trial,station=editable(conn,code)
     if form.fitted_serial != trial["candidate_serial"]:
         raise DomainError(409,"Fitted serial does not match the evaluated candidate")
@@ -35,6 +44,8 @@ def sign(conn,code,form,actor):
     meter=latest_meter(conn,code)
     if not task or task["status"]!="succeeded" or task["kind"]!="model_darkroom_fog" or meter is None:
         raise DomainError(409,"A completed photometric prediction is required")
+    if conn.execute("SELECT 1 FROM prediction_returns WHERE job_id=%s",(form.job_id,)).fetchone():
+        raise DomainError(409,"This prediction was returned because a calibration sample it used was withdrawn")
     estimate=task["result"]
     if (estimate["trial"],estimate["photometer"],estimate["finding"]) != (code,meter["id"],"ready"):
         raise DomainError(409,"Current filter and paper did not clear the predicted fog threshold")

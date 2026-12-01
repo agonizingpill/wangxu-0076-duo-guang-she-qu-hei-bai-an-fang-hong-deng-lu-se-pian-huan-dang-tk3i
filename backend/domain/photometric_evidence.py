@@ -14,8 +14,34 @@ def add_reference(conn,form):
 
 def references(conn,paper):
     return conn.execute(
+        """
+        SELECT p.* FROM photometry_reference p
+        WHERE p.paper_class=%s
+          AND NOT EXISTS (SELECT 1 FROM sample_withdrawals w WHERE w.sample_ref=p.sample_ref)
+        ORDER BY p.sample_ref LIMIT 500
+        """,(paper,),
+    ).fetchall()
+
+
+def all_references(conn,paper):
+    """All calibration rows including withdrawn samples; used for credential tracing."""
+    return conn.execute(
         "SELECT * FROM photometry_reference WHERE paper_class=%s ORDER BY sample_ref LIMIT 500",(paper,),
     ).fetchall()
+
+
+def list_references(conn,paper=None):
+    rows = conn.execute(
+        """
+        SELECT p.*, (w.id IS NOT NULL) AS withdrawn, w.reason AS withdrawal_reason,
+               w.created_at AS withdrawn_at
+        FROM photometry_reference p
+        LEFT JOIN sample_withdrawals w ON w.sample_ref=p.sample_ref
+        WHERE (%s::text IS NULL OR p.paper_class=%s)
+        ORDER BY p.paper_class, p.sample_ref LIMIT 500
+        """,(paper,paper),
+    ).fetchall()
+    return rows
 
 
 def append_meter(conn,code,reading):

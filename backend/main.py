@@ -5,8 +5,9 @@ from fastapi import FastAPI
 
 from core import audit, auth_routes, errors, jobs, runtime_routes
 from core.bootstrap import migrate
-from core.config import PROJECT_ID, SEED_DEMO
+from core.config import SEED_DEMO
 from core.request_context import RequestContextMiddleware
+from domain.lamp_routes import router as lamp_router
 from domain.routes import router
 from scripts.seed_demo import demo
 
@@ -29,5 +30,5 @@ app = FastAPI(
 app.add_middleware(audit.AuditMiddleware)
 app.add_middleware(RequestContextMiddleware)
 errors.install(app)
-for api in (runtime_routes.router, auth_routes.router, jobs.router, audit.router, router):
+for api in (runtime_routes.router, auth_routes.router, jobs.router, audit.router, router, lamp_router):
     app.include_router(api)

@@ -35,6 +35,8 @@ def assess(history,reported):
     fit=Ridge(alpha=.25).fit(learned,target)
     expected=max(0.0,float(fit.predict(reduction.transform(scale.transform([point])))[0]))
     rmse=float(np.sqrt(np.mean((fit.predict(learned)-target)**2)))
-    return {"method":"principal_component_regression","sample_count":len(history),"training_sha256":fingerprint(history),
+    return {"method":"principal_component_regression","sample_count":len(history),
+            "sample_refs":[row["sample_ref"] for row in history],
+            "training_sha256":fingerprint(history),
             "explained_variance_ratio":reduction.explained_variance_ratio_.round(7).tolist(),"training_rmse":round(rmse,7),
             "predicted_fog":round(expected,6),"finding":"ready" if expected+rmse<=.05 else "hold"}

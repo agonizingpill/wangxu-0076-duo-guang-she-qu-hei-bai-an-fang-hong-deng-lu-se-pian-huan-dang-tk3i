@@ -22,6 +22,19 @@ def detail(job_id: int, _user=Depends(allow())):
         row = conn.execute(
             f"SELECT {JOB_FIELDS} FROM jobs WHERE id=%s", (job_id,)
         ).fetchone()
-    if row is None:
-        raise DomainError(404, "Job not found")
+        if row is None:
+            raise DomainError(404, "Job not found")
+        returns = conn.execute(
+            """
+            SELECT pr.id, pr.withdrawal_id, pr.sample_ref, pr.reason, pr.created_at,
+                   w.requested_by, w.created_at AS withdrawn_at
+            FROM prediction_returns pr
+            JOIN sample_withdrawals w ON w.id = pr.withdrawal_id
+            WHERE pr.job_id=%s ORDER BY pr.id
+            """,
+            (job_id,),
+        ).fetchall()
+    row = dict(row)
+    row["returned_by_withdrawal"] = returns
+    row["returned"] = bool(returns)
     return row

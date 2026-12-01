@@ -3,8 +3,8 @@ from fastapi import APIRouter,Depends
 
 from core.access import allow
 from core.db import transaction
-from domain import exposure_trials,filter_calibration,installation,photometric_evidence
-from domain.contracts import CalibrateInput,CouponInput,PhotometerInput,ReleaseInput,TrialInput
+from domain import exposure_trials,filter_calibration,installation,lamp_control,photometric_evidence
+from domain.contracts import CalibrateInput,CouponInput,PhotometerInput,RecheckTrialInput,ReleaseInput
 
 router=APIRouter(tags=["暗房滤片与复照"])
 
@@ -15,7 +15,8 @@ def room(code: str,_actor=Depends(allow())):
         room=installation.room(c,code)
         return {"room":room,"paper":c.execute("SELECT * FROM paper_batches ORDER BY batch").fetchall(),
                 "filters":c.execute("SELECT * FROM red_filters WHERE frame_family=%s ORDER BY serial",
-                                    (room["frame_family"],)).fetchall()}
+                                    (room["frame_family"],)).fetchall(),
+                "lamp":lamp_control.lamp_view(c,code)}
 
 
 @router.post("/photometric-reference",status_code=201)
@@ -25,7 +26,7 @@ def reference(body: CalibrateInput,_actor=Depends(allow("admin"))):
 
 
 @router.post("/filter-trials",status_code=201)
-def trial(body: TrialInput,actor=Depends(allow("operator","admin"))):
+def trial(body: RecheckTrialInput,actor=Depends(allow("operator","admin"))):
     with transaction() as c:
         return exposure_trials.create(c,body,actor["username"])
 
@@ -35,7 +36,8 @@ def record(code: str,_actor=Depends(allow())):
     with transaction() as c:
         c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         return {"trial":exposure_trials.read(c,code),"photometer":photometric_evidence.latest_meter(c,code),
-                "paper_exposure":photometric_evidence.latest_exposure(c,code),"release":filter_calibration.release(c,code)}
+                "paper_exposure":photometric_evidence.latest_exposure(c,code),"release":filter_calibration.release(c,code),
+                "lamp_relight":lamp_control.relight_for_trial(c,code)}
 
 
 @router.post("/filter-trials/{code}/photometer",status_code=201)

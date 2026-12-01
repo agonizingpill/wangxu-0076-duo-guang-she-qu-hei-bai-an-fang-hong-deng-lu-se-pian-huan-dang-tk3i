@@ -12,6 +12,7 @@ def seed(conn):
         """,
     )
     conn.execute("INSERT INTO installed_filters(room,serial) VALUES('RED-HALL','R-OLD') ON CONFLICT(room) DO NOTHING")
+    conn.execute("INSERT INTO lamp_states(room,status) VALUES('RED-HALL','lit') ON CONFLICT(room) DO NOTHING")
     conn.execute("INSERT INTO paper_batches(batch,paper_class) VALUES('RC-J08','vc_rc'),('FB-A46','graded_fb') ON CONFLICT(batch) DO NOTHING")
     rng=Random(76102)
     data=[]

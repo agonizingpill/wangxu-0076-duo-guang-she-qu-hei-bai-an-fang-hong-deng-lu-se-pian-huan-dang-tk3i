@@ -5,14 +5,30 @@ from domain.installation import fit_candidate,room
 
 def create(conn,data,actor):
     station=room(conn,data.room,lock=True)
-    if station["installed_serial"] != data.current_serial or data.current_serial == data.candidate_serial:
-        raise DomainError(409,"Check the current filter serial before scheduling a replacement")
-    fit_candidate(conn,station,data.candidate_serial)
+    disable_order_id=None
+    if getattr(data,"purpose","changeover") == "recheck":
+        if data.current_serial != data.candidate_serial or station["installed_serial"] != data.current_serial:
+            raise DomainError(409,"Relight recheck keeps the installed filter in its frame: serials must match the installed lamp filter")
+        if data.disable_ref:
+            order=conn.execute(
+                "SELECT * FROM lamp_disable_orders WHERE order_ref=%s FOR UPDATE",(data.disable_ref,),
+            ).fetchone()
+            if not order or order["room"] != data.room or order["status"] != "open":
+                raise DomainError(409,"Recheck must reference an open lamp disable order")
+            if order["paper_batch"] and order["paper_batch"] != data.paper_batch:
+                raise DomainError(409,"Recheck must reuse the original sign-off paper batch")
+            disable_order_id=order["id"]
+    else:
+        if station["installed_serial"] != data.current_serial or data.current_serial == data.candidate_serial:
+            raise DomainError(409,"Check the current filter serial before scheduling a replacement")
+        fit_candidate(conn,station,data.candidate_serial)
     return conn.execute(
         """
-        INSERT INTO filter_trials(code,room,current_serial,candidate_serial,paper_batch,opened_by)
-        VALUES (%s,%s,%s,%s,%s,%s) RETURNING *
-        """,(data.code,data.room,data.current_serial,data.candidate_serial,data.paper_batch,actor),
+        INSERT INTO filter_trials(code,room,current_serial,candidate_serial,paper_batch,opened_by,purpose,disable_order_id)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+        """,
+        (data.code,data.room,data.current_serial,data.candidate_serial,data.paper_batch,actor,
+         getattr(data,"purpose","changeover"),disable_order_id),
     ).fetchone()
 
 
